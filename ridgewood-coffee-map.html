@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ridgewood Coffee Crawl</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --espresso: #2C1810;
+    --crema: #F5E6D3;
+    --latte: #D4B896;
+    --roast: #8B4513;
+    --steam: #FAF3EB;
+    --accent: #C1440E;
+    --ink: #1A1A1A;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--steam);
+    color: var(--ink);
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  /* --- HEADER --- */
+  .header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    background: var(--espresso);
+    color: var(--crema);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 4px 20px rgba(44, 24, 16, 0.3);
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    background: var(--accent);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .header h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.4rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+
+  .header h1 span {
+    color: var(--latte);
+    font-size: 0.85rem;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 400;
+    margin-left: 10px;
+    opacity: 0.8;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--latte);
+    opacity: 0.7;
+  }
+
+  /* --- MAP --- */
+  #map {
+    position: fixed;
+    top: 62px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+  }
+
+  /* --- SIDEBAR --- */
+  .sidebar {
+    position: fixed;
+    top: 62px;
+    left: 0;
+    bottom: 0;
+    width: 360px;
+    z-index: 999;
+    background: var(--steam);
+    border-right: 1px solid var(--latte);
+    overflow-y: auto;
+    transform: translateX(0);
+    transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 4px 0 24px rgba(44, 24, 16, 0.08);
+  }
+
+  .sidebar.collapsed {
+    transform: translateX(-360px);
+  }
+
+  .sidebar-toggle {
+    position: fixed;
+    top: 76px;
+    left: 360px;
+    z-index: 1000;
+    background: var(--espresso);
+    color: var(--crema);
+    border: none;
+    padding: 10px 8px;
+    cursor: pointer;
+    border-radius: 0 8px 8px 0;
+    font-size: 1rem;
+    transition: left 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 4px 2px 12px rgba(44, 24, 16, 0.15);
+  }
+
+  .sidebar.collapsed ~ .sidebar-toggle {
+    left: 0;
+  }
+
+  .sidebar-intro {
+    padding: 24px 24px 16px;
+    border-bottom: 1px solid rgba(212, 184, 150, 0.4);
+  }
+
+  .sidebar-intro h2 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.15rem;
+    font-weight: 400;
+    color: var(--espresso);
+    margin-bottom: 6px;
+  }
+
+  .sidebar-intro p {
+    font-size: 0.82rem;
+    color: var(--roast);
+    line-height: 1.5;
+    opacity: 0.8;
+  }
+
+  .shop-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--espresso);
+    color: var(--crema);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-top: 10px;
+  }
+
+  /* --- SHOP CARDS --- */
+  .shop-list {
+    padding: 12px;
+  }
+
+  .shop-card {
+    background: white;
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    border: 1.5px solid transparent;
+    position: relative;
+  }
+
+  .shop-card:hover {
+    border-color: var(--latte);
+    box-shadow: 0 4px 16px rgba(44, 24, 16, 0.08);
+    transform: translateY(-1px);
+  }
+
+  .shop-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 4px 20px rgba(193, 68, 14, 0.12);
+  }
+
+  .shop-card-number {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    width: 26px;
+    height: 26px;
+    background: var(--accent);
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(193, 68, 14, 0.3);
+  }
+
+  .shop-card h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--espresso);
+    margin-bottom: 4px;
+  }
+
+  .shop-card-address {
+    font-size: 0.78rem;
+    color: var(--roast);
+    opacity: 0.7;
+    margin-bottom: 8px;
+  }
+
+  .shop-card-notes {
+    font-size: 0.8rem;
+    color: var(--ink);
+    line-height: 1.45;
+    opacity: 0.85;
+  }
+
+  .shop-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 10px;
+  }
+
+  .tag {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 20px;
+    background: var(--crema);
+    color: var(--roast);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* --- VISITED CHECKBOX --- */
+  .shop-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .shop-card-header h3 {
+    flex: 1;
+  }
+
+  .visited-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    color: var(--roast);
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+
+  .visited-toggle:hover {
+    background: var(--crema);
+  }
+
+  .visited-toggle input {
+    accent-color: var(--accent);
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
+
+  .shop-card.visited {
+    background: linear-gradient(135deg, #f0fff0 0%, #e8f5e8 100%);
+    border-color: #90c090;
+  }
+
+  .shop-card.visited .shop-card-number {
+    background: #4a8c4a;
+  }
+
+  /* --- STAR RATING --- */
+  .star-rating {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 10px 0;
+  }
+
+  .star-rating .star {
+    font-size: 1.2rem;
+    cursor: pointer;
+    color: var(--latte);
+    transition: color 0.15s, transform 0.15s;
+  }
+
+  .star-rating .star:hover {
+    transform: scale(1.2);
+  }
+
+  .star-rating .star.filled {
+    color: #f5a623;
+  }
+
+  .star-rating .star.hovered {
+    color: #ffc107;
+  }
+
+  .rating-label {
+    font-size: 0.72rem;
+    color: var(--roast);
+    margin-left: 8px;
+    opacity: 0.7;
+  }
+
+  /* --- REVIEW SECTION --- */
+  .review-section {
+    margin-top: 12px;
+    border-top: 1px dashed var(--latte);
+    padding-top: 12px;
+  }
+
+  .review-toggle {
+    font-size: 0.75rem;
+    color: var(--accent);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .review-toggle:hover {
+    text-decoration: underline;
+  }
+
+  .review-form {
+    margin-top: 8px;
+    display: none;
+  }
+
+  .review-form.open {
+    display: block;
+  }
+
+  .review-form textarea {
+    width: 100%;
+    min-height: 60px;
+    padding: 10px;
+    border: 1px solid var(--latte);
+    border-radius: 8px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.8rem;
+    resize: vertical;
+    background: var(--steam);
+  }
+
+  .review-form textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .review-form button {
+    margin-top: 8px;
+    padding: 6px 14px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .review-form button:hover {
+    background: var(--espresso);
+  }
+
+  .saved-review {
+    margin-top: 8px;
+    padding: 10px;
+    background: var(--crema);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: var(--ink);
+    line-height: 1.4;
+    white-space: pre-wrap;
+  }
+
+  .saved-review-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .saved-review-header span {
+    font-size: 0.7rem;
+    color: var(--roast);
+    opacity: 0.7;
+  }
+
+  .edit-review-btn {
+    font-size: 0.7rem;
+    color: var(--accent);
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 2px 6px;
+  }
+
+  .edit-review-btn:hover {
+    text-decoration: underline;
+  }
+
+  /* --- PROGRESS BAR --- */
+  .progress-section {
+    margin-top: 12px;
+  }
+
+  .progress-bar {
+    height: 8px;
+    background: var(--crema);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #4a8c4a);
+    border-radius: 4px;
+    transition: width 0.4s ease;
+  }
+
+  .progress-text {
+    font-size: 0.72rem;
+    color: var(--roast);
+    margin-top: 4px;
+    opacity: 0.8;
+  }
+
+  /* --- CUSTOM MARKERS --- */
+  .coffee-marker {
+    background: var(--accent);
+    color: white;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+    font-family: 'DM Sans', sans-serif;
+    box-shadow: 0 3px 10px rgba(193, 68, 14, 0.4);
+    border: 2.5px solid white;
+    transition: transform 0.2s ease;
+  }
+
+  .coffee-marker:hover {
+    transform: scale(1.2);
+  }
+
+  .coffee-marker.active {
+    background: var(--espresso);
+    transform: scale(1.25);
+    box-shadow: 0 4px 14px rgba(44, 24, 16, 0.5);
+  }
+
+  /* --- POPUP --- */
+  .leaflet-popup-content-wrapper {
+    border-radius: 12px !important;
+    box-shadow: 0 8px 30px rgba(44, 24, 16, 0.15) !important;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .leaflet-popup-content {
+    margin: 0 !important;
+    min-width: 220px;
+  }
+
+  .popup-inner {
+    padding: 16px 18px;
+  }
+
+  .popup-inner h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1rem;
+    color: var(--espresso);
+    margin-bottom: 4px;
+  }
+
+  .popup-inner p {
+    font-size: 0.8rem;
+    color: var(--roast);
+    line-height: 1.4;
+  }
+
+  .popup-inner .popup-address {
+    font-size: 0.75rem;
+    opacity: 0.6;
+    margin-bottom: 6px;
+  }
+
+  /* --- EMPTY STATE --- */
+  .empty-state {
+    text-align: center;
+    padding: 60px 30px;
+    color: var(--roast);
+    opacity: 0.6;
+  }
+
+  .empty-state .cup {
+    font-size: 3rem;
+    margin-bottom: 16px;
+  }
+
+  .empty-state p {
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+
+  .empty-state code {
+    background: var(--crema);
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+  }
+
+  /* --- SCROLLBAR --- */
+  .sidebar::-webkit-scrollbar { width: 6px; }
+  .sidebar::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--latte); border-radius: 3px; }
+
+  /* --- RESPONSIVE --- */
+  @media (max-width: 640px) {
+    .sidebar {
+      width: 100%;
+      top: auto;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 45vh;
+      border-right: none;
+      border-top: 1px solid var(--latte);
+      transform: translateY(0);
+      border-radius: 20px 20px 0 0;
+    }
+    .sidebar.collapsed {
+      transform: translateY(calc(100% - 40px));
+    }
+    .sidebar-toggle { display: none; }
+    .sidebar::before {
+      content: '';
+      display: block;
+      width: 40px;
+      height: 4px;
+      background: var(--latte);
+      border-radius: 2px;
+      margin: 10px auto 4px;
+    }
+    #map { bottom: 45vh; }
+    .sidebar.collapsed ~ #map { bottom: 40px; }
+    .header h1 span { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <div class="logo-icon">☕</div>
+    <h1>Ridgewood Coffee Crawl <span>Queens, NY</span></h1>
+  </div>
+  <div class="header-right">
+    <span>📍 Ridgewood</span>
+  </div>
+</header>
+
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-intro">
+    <h2>Your Coffee Spots</h2>
+    <p>A curated crawl through Ridgewood's best coffee. Click a shop to fly to it on the map.</p>
+    <div class="shop-count" id="shopCount">0 stops</div>
+    <div class="progress-section">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width: 0%"></div></div>
+      <div class="progress-text" id="progressText">0 of 12 visited</div>
+    </div>
+  </div>
+  <div class="shop-list" id="shopList">
+    <div class="empty-state">
+      <div class="cup">☕</div>
+      <p>Add your coffee shops to the <code>coffeeShops</code> array in the source code to populate the map.</p>
+    </div>
+  </div>
+</nav>
+<button class="sidebar-toggle" id="sidebarToggle" title="Toggle sidebar">◀</button>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ============================================================
+// ☕ COFFEE SHOPS — Edit this array to add your spots!
+// ============================================================
+// Each shop needs at minimum: name, lat, lng
+// Optional: address, notes, tags
+//
+// Example:
+// { name: "Cool Beans", lat: 40.7005, lng: -73.9050, address: "123 Myrtle Ave", notes: "Great cold brew", tags: ["cold brew", "cozy"] }
+//
+const coffeeShops = [
+  { name: "Headrest Coffee", lat: 40.7035, lng: -73.9227, address: "262 Irving Ave, Brooklyn, NY 11237", notes: "Cozy third wave coffee shop in Bushwick/Ridgewood border area", tags: ["specialty", "cozy"] },
+  { name: "Nomad Cafe & Eatery", lat: 40.7135, lng: -73.9010, address: "67-14 Forest Ave, Ridgewood, NY 11385", notes: "Cafe with full food menu and great coffee", tags: ["food", "cafe"] },
+  { name: "Sky Coffee Shop", lat: 40.7028, lng: -73.9030, address: "464 Woodward Ave, Queens, NY 11385", notes: "BIPOC-owned cozy spot with jazz and plants", tags: ["cozy", "bipoc-owned"] },
+  { name: "Amma Cafe", lat: 40.7145, lng: -73.9000, address: "68-64 Forest Ave, Queens, NY 11385", notes: "Cozy coffee and tea shop with outdoor seating", tags: ["tea", "outdoor"] },
+  { name: "Cholita", lat: 40.7070, lng: -73.9070, address: "866 Onderdonk Ave, Queens, NY 11385", notes: "Ecuadorian-inspired coffee by sibling duo", tags: ["ecuadorian", "specialty"] },
+  { name: "Honey Moon Coffee Shop", lat: 40.7025, lng: -73.9090, address: "517 Onderdonk Ave, Ridgewood, NY 11385", notes: "Coffee from around the world, plus books and records", tags: ["books", "records"] },
+  { name: "Variety Coffee Roasters", lat: 40.7085, lng: -73.9055, address: "681 Grandview Ave, Ridgewood, NY 11385", notes: "Popular Brooklyn roaster's Ridgewood outpost", tags: ["roaster", "spacious"] },
+  { name: "Katan", lat: 40.7040, lng: -73.9070, address: "490 Grandview Ave, Queens, NY 11385", notes: "Bright, spacious cafe with vintage furniture", tags: ["spacious", "modern"] },
+  { name: "Norma's Corner Shoppe", lat: 40.7110, lng: -73.9060, address: "59-02 Catalpa Ave, Ridgewood, NY 11385", notes: "Neighborhood bakery and coffee since 2012", tags: ["bakery", "local favorite"] },
+  { name: "Milk & Pull", lat: 40.7017, lng: -73.9061, address: "778 Seneca Ave, Ridgewood, NY 11385", notes: "Charming corner shop with house-roasted coffee", tags: ["roaster", "charming"] },
+  { name: "Topos", lat: 40.7035, lng: -73.9036, address: "788 Woodward Ave, Ridgewood, NY 11385", notes: "Used bookstore and cafe, community hub", tags: ["bookstore", "community"] },
+  { name: "Topos Too", lat: 40.7005, lng: -73.9090, address: "5922 Myrtle Ave, Ridgewood, NY 11385", notes: "Second location with beer and wine", tags: ["bookstore", "beer & wine"] },
+];
+
+// ============================================================
+// MAP SETUP
+// ============================================================
+const RIDGEWOOD_CENTER = [40.7043, -73.9018];
+const DEFAULT_ZOOM = 15;
+
+const map = L.map('map', {
+  center: RIDGEWOOD_CENTER,
+  zoom: DEFAULT_ZOOM,
+  zoomControl: false,
+});
+
+// Add zoom control to bottom-right
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+// OpenStreetMap tiles (free, no API key required)
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+// ============================================================
+// LOCAL STORAGE FOR USER DATA
+// ============================================================
+const STORAGE_KEY = 'ridgewood-coffee-crawl-data';
+
+function loadUserData() {
+  try {
+    const data = localStorage.getItem(STORAGE_KEY);
+    return data ? JSON.parse(data) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveUserData(data) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function getShopData(index) {
+  const data = loadUserData();
+  return data[index] || { visited: false, rating: 0, review: '' };
+}
+
+function setShopData(index, updates) {
+  const data = loadUserData();
+  data[index] = { ...getShopData(index), ...updates };
+  saveUserData(data);
+  updateProgress();
+}
+
+function updateProgress() {
+  const data = loadUserData();
+  const visited = Object.values(data).filter(d => d.visited).length;
+  const total = coffeeShops.length;
+  const pct = total > 0 ? (visited / total) * 100 : 0;
+
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressText').textContent = `${visited} of ${total} visited`;
+}
+
+// ============================================================
+// RENDER MARKERS & SIDEBAR
+// ============================================================
+const markers = [];
+let activeIndex = null;
+
+function createMarkerIcon(index, isActive = false, isVisited = false) {
+  const visitedClass = isVisited ? 'visited' : '';
+  return L.divIcon({
+    className: '',
+    html: `<div class="coffee-marker ${isActive ? 'active' : ''}" style="${isVisited ? 'background: #4a8c4a;' : ''}">${index + 1}</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -18],
+  });
+}
+
+function updateMarkerVisited(index, isVisited) {
+  const isActive = activeIndex === index;
+  markers[index].setIcon(createMarkerIcon(index, isActive, isVisited));
+}
+
+function setActive(index) {
+  // Deactivate previous
+  if (activeIndex !== null && markers[activeIndex]) {
+    const prevVisited = getShopData(activeIndex).visited;
+    markers[activeIndex].setIcon(createMarkerIcon(activeIndex, false, prevVisited));
+    const prevCard = document.querySelector(`.shop-card[data-index="${activeIndex}"]`);
+    if (prevCard) prevCard.classList.remove('active');
+  }
+
+  activeIndex = index;
+
+  if (index !== null && markers[index]) {
+    const isVisited = getShopData(index).visited;
+    markers[index].setIcon(createMarkerIcon(index, true, isVisited));
+    const card = document.querySelector(`.shop-card[data-index="${index}"]`);
+    if (card) {
+      card.classList.add('active');
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+}
+
+function flyToShop(index) {
+  const shop = coffeeShops[index];
+  map.flyTo([shop.lat, shop.lng], 17, { duration: 0.8 });
+  markers[index].openPopup();
+  setActive(index);
+}
+
+function renderStars(rating, index) {
+  let html = '';
+  for (let i = 1; i <= 5; i++) {
+    html += `<span class="star ${i <= rating ? 'filled' : ''}" data-rating="${i}" data-index="${index}">★</span>`;
+  }
+  return html;
+}
+
+function renderShops() {
+  const listEl = document.getElementById('shopList');
+  const countEl = document.getElementById('shopCount');
+
+  if (coffeeShops.length === 0) {
+    countEl.textContent = '0 stops';
+    return;
+  }
+
+  countEl.textContent = `${coffeeShops.length} stop${coffeeShops.length !== 1 ? 's' : ''}`;
+  listEl.innerHTML = '';
+
+  coffeeShops.forEach((shop, i) => {
+    const shopData = getShopData(i);
+
+    // --- Marker ---
+    const marker = L.marker([shop.lat, shop.lng], {
+      icon: createMarkerIcon(i, false, shopData.visited),
+    }).addTo(map);
+
+    const popupHTML = `
+      <div class="popup-inner">
+        <h3>${shop.name}</h3>
+        ${shop.address ? `<p class="popup-address">${shop.address}</p>` : ''}
+        ${shop.notes ? `<p>${shop.notes}</p>` : ''}
+      </div>
+    `;
+    marker.bindPopup(popupHTML, { closeButton: false, offset: [0, -4] });
+    marker.on('click', () => setActive(i));
+    markers.push(marker);
+
+    // --- Sidebar Card ---
+    const card = document.createElement('div');
+    card.className = `shop-card ${shopData.visited ? 'visited' : ''}`;
+    card.dataset.index = i;
+    card.innerHTML = `
+      <div class="shop-card-number">${i + 1}</div>
+      <div class="shop-card-header">
+        <h3>${shop.name}</h3>
+        <label class="visited-toggle" onclick="event.stopPropagation()">
+          <input type="checkbox" ${shopData.visited ? 'checked' : ''} data-index="${i}" class="visited-checkbox">
+          Visited
+        </label>
+      </div>
+      ${shop.address ? `<div class="shop-card-address">${shop.address}</div>` : ''}
+      ${shop.notes ? `<div class="shop-card-notes">${shop.notes}</div>` : ''}
+      ${shop.tags && shop.tags.length ? `
+        <div class="shop-card-tags">
+          ${shop.tags.map(t => `<span class="tag">${t}</span>`).join('')}
+        </div>
+      ` : ''}
+      <div class="star-rating" onclick="event.stopPropagation()">
+        ${renderStars(shopData.rating, i)}
+        <span class="rating-label">${shopData.rating > 0 ? shopData.rating + '/5' : 'Rate it'}</span>
+      </div>
+      <div class="review-section" onclick="event.stopPropagation()">
+        ${shopData.review ? `
+          <div class="saved-review">
+            <div class="saved-review-header">
+              <span>Your review:</span>
+              <button class="edit-review-btn" data-index="${i}">Edit</button>
+            </div>
+            ${shopData.review}
+          </div>
+        ` : ''}
+        <div class="review-form ${!shopData.review ? 'open' : ''}" id="review-form-${i}">
+          <textarea placeholder="Write your thoughts about this coffee shop..." data-index="${i}">${shopData.review || ''}</textarea>
+          <button class="save-review-btn" data-index="${i}">Save Review</button>
+        </div>
+        ${!shopData.review ? '' : ''}
+      </div>
+    `;
+
+    // Click on card body (not interactive elements) flies to shop
+    card.addEventListener('click', (e) => {
+      if (!e.target.closest('.visited-toggle') &&
+          !e.target.closest('.star-rating') &&
+          !e.target.closest('.review-section')) {
+        flyToShop(i);
+      }
+    });
+
+    listEl.appendChild(card);
+  });
+
+  // --- Event Delegation for interactive elements ---
+  listEl.addEventListener('change', (e) => {
+    if (e.target.classList.contains('visited-checkbox')) {
+      const index = parseInt(e.target.dataset.index);
+      const visited = e.target.checked;
+      setShopData(index, { visited });
+
+      const card = document.querySelector(`.shop-card[data-index="${index}"]`);
+      if (card) {
+        card.classList.toggle('visited', visited);
+        // Update the number badge color
+        const badge = card.querySelector('.shop-card-number');
+        if (badge) badge.style.background = visited ? '#4a8c4a' : '';
+      }
+      updateMarkerVisited(index, visited);
+    }
+  });
+
+  listEl.addEventListener('click', (e) => {
+    // Star rating click
+    if (e.target.classList.contains('star')) {
+      const rating = parseInt(e.target.dataset.rating);
+      const index = parseInt(e.target.dataset.index);
+      setShopData(index, { rating });
+
+      // Update stars visually
+      const container = e.target.closest('.star-rating');
+      container.querySelectorAll('.star').forEach((star, i) => {
+        star.classList.toggle('filled', i < rating);
+      });
+      container.querySelector('.rating-label').textContent = rating + '/5';
+    }
+
+    // Save review click
+    if (e.target.classList.contains('save-review-btn')) {
+      const index = parseInt(e.target.dataset.index);
+      const textarea = document.querySelector(`.review-form textarea[data-index="${index}"]`);
+      const review = textarea.value.trim();
+      setShopData(index, { review });
+
+      // Re-render the card's review section
+      const card = document.querySelector(`.shop-card[data-index="${index}"]`);
+      const reviewSection = card.querySelector('.review-section');
+      if (review) {
+        reviewSection.innerHTML = `
+          <div class="saved-review">
+            <div class="saved-review-header">
+              <span>Your review:</span>
+              <button class="edit-review-btn" data-index="${index}">Edit</button>
+            </div>
+            ${review}
+          </div>
+          <div class="review-form" id="review-form-${index}">
+            <textarea placeholder="Write your thoughts about this coffee shop..." data-index="${index}">${review}</textarea>
+            <button class="save-review-btn" data-index="${index}">Save Review</button>
+          </div>
+        `;
+      }
+    }
+
+    // Edit review click
+    if (e.target.classList.contains('edit-review-btn')) {
+      const index = parseInt(e.target.dataset.index);
+      const form = document.getElementById(`review-form-${index}`);
+      if (form) form.classList.add('open');
+    }
+  });
+
+  // Star hover effects
+  listEl.addEventListener('mouseover', (e) => {
+    if (e.target.classList.contains('star')) {
+      const rating = parseInt(e.target.dataset.rating);
+      const container = e.target.closest('.star-rating');
+      container.querySelectorAll('.star').forEach((star, i) => {
+        star.classList.toggle('hovered', i < rating);
+      });
+    }
+  });
+
+  listEl.addEventListener('mouseout', (e) => {
+    if (e.target.classList.contains('star')) {
+      const container = e.target.closest('.star-rating');
+      container.querySelectorAll('.star').forEach(star => {
+        star.classList.remove('hovered');
+      });
+    }
+  });
+
+  // Fit map to all markers
+  if (markers.length > 1) {
+    const group = L.featureGroup(markers);
+    map.fitBounds(group.getBounds().pad(0.15));
+  } else if (markers.length === 1) {
+    map.setView([coffeeShops[0].lat, coffeeShops[0].lng], 17);
+  }
+
+  // Update progress on load
+  updateProgress();
+}
+
+// ============================================================
+// SIDEBAR TOGGLE
+// ============================================================
+const sidebar = document.getElementById('sidebar');
+const toggle = document.getElementById('sidebarToggle');
+
+toggle.addEventListener('click', () => {
+  sidebar.classList.toggle('collapsed');
+  toggle.textContent = sidebar.classList.contains('collapsed') ? '▶' : '◀';
+  setTimeout(() => map.invalidateSize(), 400);
+});
+
+// Mobile: tap sidebar handle to toggle
+if (window.innerWidth <= 640) {
+  sidebar.addEventListener('click', (e) => {
+    if (sidebar.classList.contains('collapsed')) {
+      sidebar.classList.remove('collapsed');
+    }
+  });
+}
+
+// ============================================================
+// INIT
+// ============================================================
+renderShops();
+</script>
+</body>
+</html>
